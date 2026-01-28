@@ -1,0 +1,23 @@
+node_modules/
+.expo/
+.expo-shared/
+dist/
+npm-debug.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+web-build/
+*.log
+.env
+.env.local
+
+# Metro bundler cache
+.metro/
+.metro-health-check*
+node_modules/.cache/
+android/.gradle/
+android/app/build/
+android/build/
