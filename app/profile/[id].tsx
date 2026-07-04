@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  Image,
   TouchableOpacity,
   Linking,
 } from 'react-native';
@@ -26,9 +25,11 @@ import {
 import { formatServiceCategory, isValidUUID } from '@/lib/utils';
 import { ReviewSection } from '@/components/Review/review-section';
 import { FavoriteButton, FavoriteButtonDisabled } from '@/components/Profile/favorite-button';
+import { WorkerAvatar } from '@/components/Profile/worker-avatar';
 import { selectWorkerProfile } from '@/core/actions/worker/select-worker-profile.action';
 import { supabase } from '@/utils/supabase';
 import { rp, rf, wp } from '@/utils/responsive';
+import * as Location from 'expo-location';
 
 function extractNumbers(str: string) {
   return str.replace(/\D/g, '');
@@ -40,17 +41,128 @@ export default function WorkerProfilePage() {
   const [profile, setProfile] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [distanceKm, setDistanceKm] = useState<number | null>(null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const cityCoordsMapRef = useRef<Map<string, { lat: number; lng: number }>>(new Map());
 
   useEffect(() => {
     loadProfile();
     loadUser();
   }, [id]);
 
+  useEffect(() => {
+    if (profile?.info?.city && userLocation) {
+      calculateDistance();
+    }
+  }, [profile, userLocation]);
+
   const loadUser = async () => {
     const {
       data: { user: currentUser },
     } = await supabase.auth.getUser();
     setUser(currentUser);
+  };
+
+  const requestLocationPermission = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (position?.coords) {
+          setUserLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Erro ao obter localização:', error);
+    }
+  };
+
+  const getCityCoordinates = useCallback(async (cityName: string): Promise<{ lat: number; lng: number } | null> => {
+    if (!cityName || !cityName.trim()) return null;
+
+    const cacheKey = cityName.trim().toLowerCase();
+    if (cityCoordsMapRef.current.has(cacheKey)) {
+      return cityCoordsMapRef.current.get(cacheKey) || null;
+    }
+
+    try {
+      const cleanCityName = cityName.split(' - ')[0].trim();
+      const query = encodeURIComponent(`${cleanCityName}, Brasil`);
+      const url = `https://nominatim.openstreetmap.org/search?q=${query}&format=json&limit=1`;
+
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'TrampoFeito-Mobile/1.0',
+        },
+      });
+
+      if (!response.ok) return null;
+
+      const data = await response.json();
+      if (Array.isArray(data) && data.length > 0) {
+        const coords = {
+          lat: parseFloat(data[0].lat),
+          lng: parseFloat(data[0].lon),
+        };
+        if (!isNaN(coords.lat) && !isNaN(coords.lng)) {
+          cityCoordsMapRef.current.set(cacheKey, coords);
+          return coords;
+        }
+      }
+    } catch (error) {
+      console.error('Erro ao geocodificar cidade:', error);
+    }
+    return null;
+  }, []);
+
+  const haversineDistanceKm = (
+    lat1: number,
+    lng1: number,
+    lat2: number,
+    lng2: number
+  ): number => {
+    const R = 6371;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLng = ((lng2 - lng1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLng / 2) *
+        Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  };
+
+  const calculateDistance = async () => {
+    if (!profile?.info?.city || !userLocation) {
+      setDistanceKm(null);
+      return;
+    }
+
+    try {
+      const cityCoords = await getCityCoordinates(profile.info.city);
+      if (!cityCoords) {
+        setDistanceKm(null);
+        return;
+      }
+
+      const distance = haversineDistanceKm(
+        userLocation.lat,
+        userLocation.lng,
+        cityCoords.lat,
+        cityCoords.lng
+      );
+      setDistanceKm(distance);
+    } catch (error) {
+      console.error('Erro ao calcular distância:', error);
+      setDistanceKm(null);
+    }
   };
 
   const loadProfile = async () => {
@@ -66,6 +178,9 @@ export default function WorkerProfilePage() {
       } = await supabase.auth.getUser();
       const profileData = await selectWorkerProfile(id, currentUser?.id);
       setProfile(profileData);
+      if (currentUser && profileData && id) {
+        supabase.functions.invoke('notify-profile-view', { body: { worker_id: id } }).catch(() => {});
+      }
     } catch (error) {
       console.error('Erro ao carregar perfil:', error);
     } finally {
@@ -102,14 +217,14 @@ export default function WorkerProfilePage() {
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View style={styles.profileHeader}>
-            <Image
-              source={{
-                uri: profile.info.profile_image_url || 'https://via.placeholder.com/144',
-              }}
-              style={styles.profileImage}
+            <WorkerAvatar
+              imageUrl={profile.info.profile_image_url}
+              name={profile.info.name}
+              size={wp(144)}
+              shape="rounded"
             />
             <View style={styles.profileInfo}>
               <Text style={styles.name}>{profile.info.name}</Text>
@@ -119,7 +234,12 @@ export default function WorkerProfilePage() {
                 </Badge>
                 <View style={styles.locationRow}>
                   <MapPin size={16} color="#666" />
-                  <Text style={styles.locationText}>{profile.info.city}</Text>
+                  <Text style={styles.locationText}>
+                    {profile.info.city?.trim() || profile.info.state?.trim() || 'Cidade não informada'}
+                    {distanceKm !== null && (
+                      <Text style={styles.distanceText}> • {distanceKm.toFixed(1)} km de você</Text>
+                    )}
+                  </Text>
                 </View>
               </View>
               <View style={styles.ratingRow}>
@@ -329,6 +449,11 @@ const styles = StyleSheet.create({
   locationText: {
     fontSize: rf(14, 12, 16),
     color: '#666',
+  },
+  distanceText: {
+    fontSize: rf(14, 12, 16),
+    color: '#ee4c58',
+    fontWeight: '500',
   },
   ratingRow: {
     flexDirection: 'row',

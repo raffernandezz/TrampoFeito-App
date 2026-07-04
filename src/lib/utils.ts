@@ -20,7 +20,17 @@ export const getInitials = (name: string) => {
     .slice(0, 2);
 };
 
+const categoryTypoMap: Record<string, string> = {
+  promação: 'Programador',
+  programaçao: 'Programador',
+  programacao: 'Programador',
+};
+
 export const formatServiceCategory = (category: string) => {
+  if (!category?.trim()) return category || '';
+  const normalized = category.trim().toLowerCase();
+  const corrected = categoryTypoMap[normalized];
+  if (corrected) return corrected;
   return category.charAt(0).toUpperCase() + category.slice(1);
 };
 

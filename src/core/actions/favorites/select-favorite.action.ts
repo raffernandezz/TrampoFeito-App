@@ -4,7 +4,6 @@ import { fixOneToOne } from '@/core/schemas/utils';
 
 export async function selectFavoriteAction(userAuthId: string) {
   if (!userAuthId) {
-    console.log('Not logged!');
     return [];
   }
 
@@ -30,6 +29,7 @@ export async function selectFavoriteAction(userAuthId: string) {
       .from('workerprofiles')
       .select(
         `id,
+        phone,
         service_category,
         service_description,
         experience,
@@ -38,7 +38,7 @@ export async function selectFavoriteAction(userAuthId: string) {
         total_reviews,
         availability,
         active,
-        users (name, city, profile_image_url)`
+        users (name, city, state, profile_image_url)`
       )
       .eq('active', true)
       .in('id', workersId);
@@ -54,10 +54,12 @@ export async function selectFavoriteAction(userAuthId: string) {
 
     featuredWorkers?.forEach((item) => {
       dataWorker.push({
-        id: item.id,
+        id: String(item.id),
         user_name: fixOneToOne(item.users)?.name || '',
         user_city: fixOneToOne(item.users)?.city || '',
+        user_state: fixOneToOne(item.users)?.state || '',
         profile_image_url: fixOneToOne(item.users)?.profile_image_url || '',
+        phone: item.phone || undefined,
         service_category: item.service_category,
         service_description: item.service_description,
         hourly_rate: item.hourly_rate,

@@ -93,7 +93,7 @@ export default function Gallery() {
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title}>Galeria de Trabalhos</Text>
           <Text style={styles.subtitle}>{images.length} imagem{images.length !== 1 ? 'ens' : ''}</Text>

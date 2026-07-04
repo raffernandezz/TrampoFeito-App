@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Heart } from 'lucide-react-native';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useFavoriteToast } from '@/contexts/FavoriteToastContext';
+import { supabase } from '@/utils/supabase';
 import { toggleFavorite } from '@/core/actions/favorites/toogle-favorite.action';
 import { selectFavoriteStatusAction } from '@/core/actions/favorites/select-favorite-status.action';
 
@@ -9,12 +11,14 @@ type FavoriteButtonProps = {
   workerId: string;
   initialFavorited?: boolean;
   style?: any;
+  onToggle?: (workerId: string, favorited: boolean) => void;
 };
 
 export function FavoriteButton({
   workerId,
   initialFavorited = false,
   style,
+  onToggle,
 }: FavoriteButtonProps) {
   const [favorited, setFavorited] = useState(initialFavorited);
   const [isLoading, setIsLoading] = useState(false);
@@ -23,6 +27,7 @@ export function FavoriteButton({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const { showFavoriteToast } = useFavoriteToast();
 
   useEffect(() => {
     checkFavoriteStatus();
@@ -39,14 +44,30 @@ export function FavoriteButton({
     }
   };
 
+  const handleUndoRemove = useCallback(async () => {
+    const req = await toggleFavorite(workerId);
+    if (req.success) {
+      setFavorited(true);
+      onToggle?.(workerId, true);
+    }
+  }, [workerId, onToggle]);
+
   const handleToggleFavorite = async () => {
     setIsLoading(true);
 
     try {
       const req = await toggleFavorite(workerId);
       if (req.success) {
-        setFavorited((prevFavorited) => !prevFavorited);
-        setMessage({ type: 'success', text: req.message });
+        const newState = !favorited;
+        setFavorited(newState);
+        onToggle?.(workerId, newState);
+        setMessage(null);
+        if (newState) {
+          showFavoriteToast('added');
+          supabase.functions.invoke('notify-favorited', { body: { worker_id: workerId } }).catch(() => {});
+        } else {
+          showFavoriteToast('removed', handleUndoRemove);
+        }
       } else {
         setMessage({ type: 'error', text: req.message });
       }
@@ -59,8 +80,6 @@ export function FavoriteButton({
     } finally {
       setIsLoading(false);
     }
-
-    setTimeout(() => setMessage(null), 5000);
   };
 
   if (checking) {

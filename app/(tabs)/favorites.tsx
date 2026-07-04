@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SiteHeader } from '@/components/Header/site-header';
 import { Heart, Search } from 'lucide-react-native';
@@ -52,7 +52,7 @@ export default function Favorites() {
     }
   };
 
-  const loadFavorites = async () => {
+  const loadFavorites = useCallback(async () => {
     if (!user) return;
 
     try {
@@ -65,12 +65,89 @@ export default function Favorites() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [user]);
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
     loadFavorites();
-  };
+  }, [loadFavorites]);
+
+  const handleFavoriteToggle = useCallback((workerId: string, favorited: boolean) => {
+    if (!favorited) {
+      setFavoriteWorkers((prev) => prev.filter((w) => String(w.id) !== String(workerId)));
+    }
+  }, []);
+
+  const renderItem = useCallback(({ item }: { item: TWorkerSearchResult }) => (
+    <View style={styles.workerCardWrapper}>
+      <WorkerCard worker={item} onFavoriteToggle={handleFavoriteToggle} />
+      <View style={styles.favoriteButtonContainer}>
+        <FavoriteButton
+          workerId={String(item.id)}
+          initialFavorited={true}
+          onToggle={handleFavoriteToggle}
+        />
+      </View>
+    </View>
+  ), [handleFavoriteToggle]);
+
+  const keyExtractor = useCallback((item: TWorkerSearchResult) => item.id.toString(), []);
+
+  const ListHeader = useMemo(() => (
+    <View style={styles.header}>
+      <View style={styles.headerRow}>
+        <Heart size={24} color="#ee4c58" />
+        <Text style={styles.title}>Salvos</Text>
+      </View>
+      <Text style={styles.subtitle}>
+        Perfis que você salvou para fácil acesso e referência futura
+      </Text>
+    </View>
+  ), []);
+
+  const ListEmpty = useMemo(() => (
+    <View style={styles.emptyState}>
+      <Heart size={48} color="#d1d5db" />
+      <Text style={styles.emptyTitle}>Nenhum trabalhador salvo ainda</Text>
+      <Text style={styles.emptyText}>
+        Comece a adicionar trabalhadores aos seus favoritos para encontrá-los
+        facilmente mais tarde
+      </Text>
+      <Button
+        variant="outline"
+        style={styles.searchButton}
+        onPress={() => router.push('/(tabs)/find-workers')}
+      >
+        <Search size={16} color="#000" />
+        <Text style={styles.searchButtonText}>Encontrar Profissionais</Text>
+      </Button>
+    </View>
+  ), [router]);
+
+  const ListFooter = useMemo(() => {
+    if (favoriteWorkers.length === 0) return null;
+    return (
+      <View style={styles.quickActions}>
+        <Text style={styles.quickActionsTitle}>Salvos</Text>
+        <Text style={styles.quickActionsText}>
+          Você salvou {favoriteWorkers.length} perfil
+          {favoriteWorkers.length !== 1 ? 's' : ''}. Você pode contatá-lo
+          diretamente ou encontrar mais profissionais.
+        </Text>
+        {staticFilters && (
+          <FilterModalFTS
+            optionsSelect={staticFilters}
+            onApply={() => router.push('/(tabs)/find-workers')}
+          >
+            <Button variant="outline" style={styles.searchButton}>
+              <Search size={16} color="#000" />
+              <Text style={styles.searchButtonText}>Encontrar Profissionais</Text>
+            </Button>
+          </FilterModalFTS>
+        )}
+      </View>
+    );
+  }, [favoriteWorkers.length, staticFilters, router]);
 
   if (!user) {
     return (
@@ -83,87 +160,37 @@ export default function Favorites() {
     );
   }
 
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <SiteHeader />
+        <View style={styles.loadingContainer}>
+          <Text>Carregando favoritos...</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView
+      <FlatList
         style={styles.scrollView}
         contentContainerStyle={styles.content}
+        data={favoriteWorkers}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        ListHeaderComponent={ListHeader}
+        ListEmptyComponent={ListEmpty}
+        ListFooterComponent={ListFooter}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-      >
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <Heart size={24} color="#ee4c58" />
-            <Text style={styles.title}>Salvos</Text>
-          </View>
-          <Text style={styles.subtitle}>
-            Perfis que você salvou para fácil acesso e referência futura
-          </Text>
-        </View>
-
-        {loading ? (
-          <View style={styles.loadingContainer}>
-            <Text>Carregando favoritos...</Text>
-          </View>
-        ) : favoriteWorkers.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Heart size={48} color="#d1d5db" />
-            <Text style={styles.emptyTitle}>Nenhum trabalhador salvo ainda</Text>
-            <Text style={styles.emptyText}>
-              Comece a adicionar trabalhadores aos seus favoritos para encontrá-los
-              facilmente mais tarde
-            </Text>
-            {staticFilters && (
-              <FilterModalFTS
-                optionsSelect={staticFilters}
-                onApply={() => router.push('/(tabs)/find-workers')}
-              >
-                <Button variant="outline" style={styles.searchButton}>
-                  <Search size={16} color="#000" />
-                  <Text style={styles.searchButtonText}>Encontrar Profissionais</Text>
-                </Button>
-              </FilterModalFTS>
-            )}
-          </View>
-        ) : (
-          <>
-            <View style={styles.workersGrid}>
-              {favoriteWorkers.map((worker) => (
-                <View key={worker.id} style={styles.workerCardWrapper}>
-                  <WorkerCard worker={worker} />
-                  <View style={styles.favoriteButtonContainer}>
-                    <FavoriteButton workerId={worker.id} initialFavorited={true} />
-                  </View>
-                </View>
-              ))}
-            </View>
-
-            {favoriteWorkers.length > 0 && (
-              <View style={styles.quickActions}>
-                <Text style={styles.quickActionsTitle}>Salvos</Text>
-                <Text style={styles.quickActionsText}>
-                  Você salvou {favoriteWorkers.length} perfil
-                  {favoriteWorkers.length !== 1 ? 's' : ''}. Você pode contatá-lo
-                  diretamente ou encontrar mais profissionais.
-                </Text>
-                {staticFilters && (
-                  <FilterModalFTS
-                    optionsSelect={staticFilters}
-                    onApply={() => router.push('/(tabs)/find-workers')}
-                  >
-                    <Button variant="outline" style={styles.searchButton}>
-                      <Search size={16} color="#000" />
-                      <Text style={styles.searchButtonText}>Encontrar Profissionais</Text>
-                    </Button>
-                  </FilterModalFTS>
-                )}
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={10}
+        removeClippedSubviews={true}
+      />
     </View>
   );
 }

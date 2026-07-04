@@ -21,7 +21,6 @@ export async function registerWorkder(formData: TRegister) {
     .single();
 
   if (existingWorker) {
-    console.log('Worker already registred');
     return { ok: false, error: 'Perfil já cadastrado!' };
   }
 

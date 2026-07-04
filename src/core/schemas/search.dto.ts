@@ -24,6 +24,7 @@ export type TQueryFilter = {
 export type TSearchFTSFilter = {
   city: string | null;
   search: string | null;
+  name: string | null;
   rating: string | null;
   availability: string | null;
   // Geo (opcional): "perto de mim"

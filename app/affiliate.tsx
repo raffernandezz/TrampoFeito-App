@@ -14,9 +14,25 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Copy, Share2, Gift, TrendingUp } from 'lucide-react-native';
 import { supabase } from '@/utils/supabase';
+import { ensureUserInDatabase } from '@/services/auth';
 import { AFFILIATE_COOKIE_NAME } from '@/core/schemas/user.dto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { rp, rf, wp } from '@/utils/responsive';
+
+function generateAffiliateCode(authId: string): string {
+  const cleanId = authId.replace(/-/g, '').slice(0, 8).toUpperCase();
+  return `AFF${cleanId}`;
+}
+
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    const { default: Clipboard } = await import('expo-clipboard');
+    await Clipboard.setStringAsync(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export default function Affiliate() {
   const router = useRouter();
@@ -44,38 +60,39 @@ export default function Affiliate() {
         return;
       }
 
-      // Busca ou cria código de afiliado
+      await ensureUserInDatabase();
+
       const { data: userData, error: userError } = await supabase
         .from('users')
         .select('affiliate_code')
         .eq('auth_id', user.id)
-        .single();
+        .maybeSingle();
 
-      if (userError && userError.code !== 'PGRST116') {
+      if (userError) {
         console.error('Erro ao buscar código de afiliado:', userError);
+        setAffiliateCode(generateAffiliateCode(user.id));
         return;
       }
 
       let code = userData?.affiliate_code;
 
-      // Se não tiver código, cria um novo
       if (!code) {
-        code = `AFF${user.id.slice(0, 8).toUpperCase()}`;
+        code = generateAffiliateCode(user.id);
         const { error: updateError } = await supabase
           .from('users')
           .update({ affiliate_code: code })
           .eq('auth_id', user.id);
 
         if (updateError) {
-          console.error('Erro ao criar código de afiliado:', updateError);
-          return;
+          console.error('Erro ao salvar código de afiliado:', updateError);
+          setAffiliateCode(code);
+        } else {
+          setAffiliateCode(code);
         }
+      } else {
+        setAffiliateCode(code);
       }
 
-      setAffiliateCode(code);
-
-      // Busca estatísticas (se houver tabela de referrals)
-      // Por enquanto, valores mockados
       setStats({
         totalReferrals: 0,
         activeReferrals: 0,
@@ -83,23 +100,38 @@ export default function Affiliate() {
       });
     } catch (error) {
       console.error('Erro ao carregar dados de afiliado:', error);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        setAffiliateCode(generateAffiliateCode(user.id));
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCopyCode = () => {
+  const handleCopyCode = async () => {
     if (!affiliateCode) return;
 
-    // AsyncStorage para copiar (em produção, use Clipboard API)
-    Alert.alert('Código Copiado!', `Código: ${affiliateCode}`);
+    const copied = await copyToClipboard(affiliateCode);
+    if (copied) {
+      Alert.alert('Código copiado!', `O código ${affiliateCode} foi copiado para a área de transferência.`);
+    } else {
+      try {
+        await Share.share({
+          message: affiliateCode,
+          title: 'Código de Afiliado',
+        });
+      } catch {
+        Alert.alert('Código', affiliateCode);
+      }
+    }
   };
 
   const handleShare = async () => {
     if (!affiliateCode) return;
 
     try {
-      const shareUrl = `https://trampofeito.com?${AFFILIATE_COOKIE_NAME}=${affiliateCode}`;
+      const shareUrl = `https://www.trampofeito.com.br/r?affiliate_code=${encodeURIComponent(affiliateCode)}`;
       const result = await Share.share({
         message: `Conheça o TrampoFeito! Use meu código de afiliado: ${affiliateCode}\n${shareUrl}`,
         url: shareUrl,
@@ -117,13 +149,13 @@ export default function Affiliate() {
   };
 
   const affiliateUrl = affiliateCode
-    ? `https://trampofeito.com?${AFFILIATE_COOKIE_NAME}=${affiliateCode}`
+    ? `https://www.trampofeito.com.br/r?affiliate_code=${encodeURIComponent(affiliateCode)}`
     : '';
 
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Gift size={48} color="#ee4c58" />
           <Text style={styles.title}>Programa de Afiliados</Text>
@@ -245,13 +277,38 @@ export default function Affiliate() {
                   <Text style={styles.urlText} numberOfLines={2}>
                     {affiliateUrl}
                   </Text>
-                  <Button
-                    variant="outline"
-                    onPress={handleShare}
-                    style={styles.urlButton}
-                  >
-                    <Text style={styles.urlButtonText}>Compartilhar Link</Text>
-                  </Button>
+                  <View style={styles.urlButtons}>
+                    <Button
+                      variant="outline"
+                      onPress={async () => {
+                        const copied = await copyToClipboard(affiliateUrl);
+                        if (copied) {
+                          Alert.alert('Link copiado!', 'O link foi copiado para a área de transferência.');
+                        } else {
+                          try {
+                            await Share.share({
+                              message: affiliateUrl,
+                              title: 'Link de Afiliado',
+                            });
+                          } catch {
+                            Alert.alert('Link', affiliateUrl);
+                          }
+                        }
+                      }}
+                      style={styles.urlButton}
+                    >
+                      <Copy size={16} color="#000" />
+                      <Text style={styles.urlButtonText}>Copiar Link</Text>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onPress={handleShare}
+                      style={styles.urlButton}
+                    >
+                      <Share2 size={16} color="#000" />
+                      <Text style={styles.urlButtonText}>Compartilhar</Text>
+                    </Button>
+                  </View>
                 </CardContent>
               </Card>
             )}
@@ -398,6 +455,11 @@ const styles = StyleSheet.create({
   urlCard: {
     marginTop: rp(8),
   },
+  urlButtons: {
+    flexDirection: 'row',
+    gap: rp(12),
+    marginTop: rp(8),
+  },
   urlText: {
     fontSize: rf(12, 10, 14),
     color: '#666',
@@ -407,6 +469,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   urlButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: rp(8),
     minHeight: 44,
   },
   urlButtonText: {

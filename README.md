@@ -1,85 +1,70 @@
-# TrampoFeito Mobile App
+# TrampoFeito Mobile
 
-Aplicativo mobile nativo para Android e iOS desenvolvido com React Native e Expo SDK 54.
+Aplicativo mobile (Expo + React Native) para conexão entre clientes e profissionais.
 
-## Configuração
+## Requisitos
 
-### Pré-requisitos
+- Node.js 20+
+- npm 10+
+- Expo CLI / EAS CLI
+- Android Studio (Android) e Xcode (iOS)
 
-- Node.js 18+
-- npm ou yarn
-- Expo CLI
-- Android Studio (para desenvolvimento Android)
-- Xcode (para desenvolvimento iOS - apenas macOS)
+## Instalação
 
-### Instalação
-
-1. Instale as dependências:
 ```bash
 npm install
-# ou
-yarn install
 ```
 
-2. Configure as variáveis de ambiente:
-O arquivo `.env` já está configurado com as credenciais do Supabase.
-Se precisar recriar, crie um arquivo `.env` na raiz do projeto com:
-```
-EXPO_PUBLIC_SUPABASE_URL=https://rlcvfwcifnyzuqtkhuap.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anonima_do_supabase
-```
+## Execução local
 
-### Executar o App
-
-Para Android:
 ```bash
-npm run android
-# ou
-yarn android
+npm run start
 ```
 
-Para iOS (apenas macOS):
+Atalhos úteis:
+
+- `npm run android`
+- `npm run ios`
+- `npm run web`
+
+## Build com EAS
+
+### Android (AAB produção)
+
 ```bash
-npm run ios
-# ou
-yarn ios
+eas build --platform android --profile production
 ```
 
-Para iniciar o servidor de desenvolvimento:
+### iOS (produção)
+
 ```bash
-npm start
-# ou
-yarn start
+eas build --platform ios --profile production
 ```
 
-## Estrutura do Projeto
+## Publicação
 
-```
-mobile-app/
-├── app/                    # Rotas do Expo Router
-│   ├── (tabs)/            # Navegação por abas
-│   ├── signin.tsx         # Tela de login
-│   └── signup.tsx         # Tela de registro
-├── src/
-│   ├── components/        # Componentes reutilizáveis
-│   ├── core/              # Lógica de negócio
-│   ├── services/          # Serviços (auth, etc)
-│   ├── styles/           # Estilos globais
-│   └── utils/            # Utilitários
-└── assets/               # Imagens e recursos
+### Android
+
+```bash
+eas submit --platform android --profile production
 ```
 
-## Funcionalidades
+### iOS / TestFlight
 
-- ✅ Autenticação (Email/Password e Google OAuth)
-- ✅ Busca de profissionais
-- ✅ Perfis de usuários e trabalhadores
-- ✅ Sistema de favoritos
-- ✅ Sistema de reviews
-- ✅ Sistema de assinaturas (Stripe)
-- ✅ Galeria de imagens
-- ✅ Sistema de afiliados
+```bash
+eas submit --platform ios --latest
+```
 
-## Notas
+## Estrutura principal
 
-Este aplicativo usa o mesmo banco de dados do site web, permitindo que usuários cadastrados no site já tenham acesso no app.
+- `app/` rotas e telas (Expo Router)
+- `src/components/` componentes de UI e domínio
+- `src/core/actions/` ações de acesso a dados e fluxos
+- `src/services/` integrações (auth, notificações, compras)
+- `supabase/functions/` edge functions
+
+## Observações de entrega
+
+- Arquivos locais de IDE e cache estão ignorados em `.gitignore`.
+- O empacotamento EAS usa `.easignore` para evitar artefatos temporários.
+- Arquivos de configuração de serviços (`google-services.json`, `GoogleService-Info.plist`) devem permanecer atualizados para o ambiente de produção.

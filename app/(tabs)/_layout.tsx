@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
-import { Home, Search, User, Heart } from 'lucide-react-native';
+import { Platform } from 'react-native';
+import { Home, Search, User, Heart, CreditCard } from 'lucide-react-native';
 
 export default function TabsLayout() {
   return (
@@ -8,6 +9,20 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: '#ee4c58',
         tabBarInactiveTintColor: '#666',
+        tabBarStyle: {
+          backgroundColor: '#fff',
+          borderTopColor: '#e5e5e5',
+          borderTopWidth: 1,
+          elevation: 8,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 4,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          ...(Platform.OS === 'android' && { fontFamily: 'sans-serif-medium' }),
+        },
       }}
     >
       <Tabs.Screen
@@ -22,6 +37,13 @@ export default function TabsLayout() {
         options={{
           title: 'Buscar',
           tabBarIcon: ({ color, size }) => <Search color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="subscription"
+        options={{
+          title: 'Assinatura',
+          tabBarIcon: ({ color, size }) => <CreditCard color={color} size={size} />,
         }}
       />
       <Tabs.Screen

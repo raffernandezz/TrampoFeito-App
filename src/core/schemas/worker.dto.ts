@@ -9,9 +9,13 @@ export type TWorkerProfiles = {
 
 export type TWorkerSearchResult = {
   id: string;
+  /** ID do usuário (tabela users/auth), usado para destaque/associação */
+  user_auth_id?: string;
   user_name: string;
   user_city: string;
+  user_state?: string;
   profile_image_url: string;
+  phone?: string;
   // Opcional: se existir no banco, usado para filtro por raio
   user_latitude?: number | null;
   user_longitude?: number | null;

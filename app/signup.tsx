@@ -6,7 +6,7 @@ export default function SignUpPage() {
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <SignupForm />
       </ScrollView>
     </View>

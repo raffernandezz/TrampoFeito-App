@@ -1,8 +1,9 @@
 {
   "expo": {
     "name": "TrampoFeito",
-    "slug": "trampofeito-mobile",
-    "version": "1.0.0",
+    "slug": "trampofeito-",
+    "version": "1.4",
+    "description": "Encontre profissionais qualificados perto de você. Conecte-se com trabalhadores de confiança para serviços de manutenção, reformas, limpeza e muito mais.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,10 +17,19 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.trampofeito.app",
+      "bundleIdentifier": "com.trampofeito.ios",
+      "buildNumber": "20",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Usamos sua localização para encontrar profissionais perto de você."
-      }
+        "NSLocationWhenInUseUsageDescription": "Usamos sua localização para encontrar profissionais perto de você.",
+        "NSPhotoLibraryUsageDescription": "Precisamos acessar suas fotos para atualizar seu perfil e enviar imagens de trabalhos.",
+        "NSPhotoLibraryAddUsageDescription": "Precisamos salvar fotos no seu dispositivo.",
+        "NSCameraUsageDescription": "Precisamos acessar sua câmera para tirar fotos do seu perfil e trabalhos.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "aps-environment": "production"
+      },
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "adaptiveIcon": {
@@ -27,10 +37,17 @@
         "backgroundColor": "#ee4c58"
       },
       "package": "com.trampofeito.app",
+      "versionCode": 24,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "POST_NOTIFICATIONS",
+        "com.android.vending.BILLING"
       ],
+      "googleServicesFile": "./google-services.json",
       "icon": "./assets/icon.png"
     },
     "web": {
@@ -39,18 +56,43 @@
     "plugins": [
       "expo-router",
       [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#ee4c58",
+          "defaultChannel": "default",
+          "sounds": []
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Usamos sua localização para encontrar profissionais perto de você."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Precisamos acessar suas fotos para atualizar seu perfil.",
+          "cameraPermission": "Precisamos acessar sua câmera para tirar fotos."
+        }
+      ],
+      [
         "@react-native-google-signin/google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.1084069472840-jq6h6ba5klcn892dj1c5742ao7o6t162"
         }
       ],
-      [
-        "@stripe/stripe-react-native",
-        {
-          "merchantIdentifier": "merchant.com.trampofeito.app"
-        }
-      ]
+      "expo-iap",
+      "./plugins/with-android-store-permissions.js"
     ],
-    "scheme": "trampofeito"
+    "scheme": "trampofeito",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "f1f3c4c1-cd34-48d6-87a6-86f2f4d37b71"
+      }
+    },
+    "owner": "raffernandezz"
   }
 }

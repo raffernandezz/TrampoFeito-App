@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Modal, Image } from 'react-na
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/button';
 import { signOut } from '@/services/auth';
-import { getInitials } from '@/lib/utils';
+import { getInitials, formatServiceCategory } from '@/lib/utils';
 import { TUserAvatarMenu } from '@/core/schemas/user.dto';
 import { Settings, Briefcase, Star, ChevronDown, Heart, CreditCard, Gift } from 'lucide-react-native';
 
@@ -39,6 +39,9 @@ export function UserAvatarMenu({
             </View>
           )}
         </View>
+        <Text style={styles.triggerName} numberOfLines={1}>
+          {formatName(user.full_name)}
+        </Text>
         <ChevronDown size={12} color="#666" />
       </TouchableOpacity>
 
@@ -86,7 +89,7 @@ export function UserAvatarMenu({
                   </View>
                   <View style={styles.badge}>
                     <Text style={styles.badgeText}>
-                      {workerProfile.service_category}
+                      {formatServiceCategory(workerProfile.service_category)}
                     </Text>
                   </View>
                   {workerProfile.total_reviews > 0 && (
@@ -206,6 +209,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: 'bold',
     color: '#991b1b',
+  },
+  triggerName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    maxWidth: 100,
   },
   modalOverlay: {
     flex: 1,

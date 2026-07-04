@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { MapPin, ChevronDown, Search as SearchIcon, X, ArrowLeft } from 'lucide-react-native';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -153,7 +153,11 @@ export function StateCitySelector({ value = '', onSelect, label }: StateCitySele
         onRequestClose={handleBack}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.modalContent}
+            {...(Platform.OS === 'ios' && { keyboardVerticalOffset: 60 })}
+          >
             {/* Header */}
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={handleBack} style={styles.backButton}>
@@ -187,7 +191,12 @@ export function StateCitySelector({ value = '', onSelect, label }: StateCitySele
             </View>
 
             {/* Lista */}
-            <ScrollView style={styles.optionsContainer} nestedScrollEnabled>
+            <ScrollView 
+              style={styles.optionsContainer} 
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.optionsContent}
+            >
               {currentStep === 'state' ? (
                 filteredStates.length > 0 ? (
                   filteredStates.map((estado) => (
@@ -219,7 +228,7 @@ export function StateCitySelector({ value = '', onSelect, label }: StateCitySele
                 )
               )}
             </ScrollView>
-          </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </View>
@@ -276,6 +285,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: rp(20),
     padding: rp(20),
     maxHeight: '90%',
+    minHeight: '60%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -323,7 +333,9 @@ const styles = StyleSheet.create({
   },
   optionsContainer: {
     flex: 1,
-    maxHeight: '70%',
+  },
+  optionsContent: {
+    paddingBottom: rp(20),
   },
   optionItem: {
     flexDirection: 'row',

@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1084069472840",
+    "project_id": "trampo-feito-463712",
+    "storage_bucket": "trampo-feito-463712.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1084069472840:android:ee89a6953b1d2e72e4867d",
+        "android_client_info": {
+          "package_name": "com.trampofeito.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1084069472840-jq6h6ba5klcn892dj1c5742ao7o6t162.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAsRmQp29qTKsDvuiGJaZ6s76BNOAx7gj4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1084069472840-jq6h6ba5klcn892dj1c5742ao7o6t162.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

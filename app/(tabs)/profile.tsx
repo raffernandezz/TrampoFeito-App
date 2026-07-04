@@ -29,14 +29,21 @@ import {
   Edit,
   Save,
   X,
+  HelpCircle,
+  FileText,
+  Shield,
+  ChevronRight,
+  Trash2,
 } from 'lucide-react-native';
+import { Linking } from 'react-native';
 import { supabase } from '@/utils/supabase';
+import { deleteAccount, ensureUserViaApi } from '@/services/auth';
 import { updateUser } from '@/core/actions/user/update-user.action';
 import { TUserUpdate } from '@/core/schemas/user.dto';
 import { getInitials } from '@/lib/utils';
 import { getSubscriptionStatus } from '@/core/actions/subscription/get-subscription-status.action';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { rp, rf, wp } from '@/utils/responsive';
 
 const profileSchema = z.object({
@@ -60,6 +67,7 @@ export default function Profile() {
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState<any>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const form = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -81,9 +89,38 @@ export default function Profile() {
     loadSubscriptionStatus();
   }, []);
 
-  const loadProfile = async () => {
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Excluir conta',
+      'Tem certeza que deseja excluir sua conta? Esta ação é irreversível e todos os seus dados serão permanentemente removidos.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: async () => {
+            setDeletingAccount(true);
+            try {
+              const { error } = await deleteAccount();
+              if (error) {
+                Alert.alert('Erro', error);
+              } else {
+                router.replace('/signin');
+              }
+            } finally {
+              setDeletingAccount(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const loadProfile = async (options?: { skipFormReset?: boolean }) => {
     try {
-      setLoading(true);
+      const isFirstLoad = !profile;
+      if (isFirstLoad) setLoading(true);
+
       const {
         data: { user: currentUser },
         error: userError,
@@ -96,11 +133,24 @@ export default function Profile() {
 
       setUser(currentUser);
 
-      const { data: profileData, error: profileError } = await supabase
+      let { data: profileData, error: profileError } = await supabase
         .from('users')
         .select('*, workerprofiles(id)')
         .eq('auth_id', currentUser.id)
         .single();
+
+      if (profileError && (profileError.code === 'PGRST116' || profileError.message?.includes('0 rows'))) {
+        const ensured = await ensureUserViaApi();
+        if (ensured) {
+          const retry = await supabase
+            .from('users')
+            .select('*, workerprofiles(id)')
+            .eq('auth_id', currentUser.id)
+            .single();
+          profileData = retry.data;
+          profileError = retry.error;
+        }
+      }
 
       if (profileError) {
         console.error('Erro ao carregar perfil:', profileError);
@@ -109,17 +159,19 @@ export default function Profile() {
       }
 
       setProfile(profileData);
-      form.reset({
-        name: profileData.name || '',
-        email: profileData.email || currentUser.email || '',
-        cep: profileData.cep || '',
-        street: profileData.street || '',
-        number: profileData.number || '',
-        complement: profileData.complement || '',
-        neighborhood: profileData.neighborhood || '',
-        city: profileData.city || '',
-        state: profileData.state || '',
-      });
+      if (!options?.skipFormReset) {
+        form.reset({
+          name: profileData.name || '',
+          email: profileData.email || currentUser.email || '',
+          cep: profileData.cep || '',
+          street: profileData.street || '',
+          number: profileData.number || '',
+          complement: profileData.complement || '',
+          neighborhood: profileData.neighborhood || '',
+          city: profileData.city || '',
+          state: profileData.state || '',
+        });
+      }
     } catch (error) {
       console.error('Erro ao carregar perfil:', error);
       Alert.alert('Erro', 'Não foi possível carregar o perfil');
@@ -136,7 +188,7 @@ export default function Profile() {
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadProfile();
+    loadProfile({ skipFormReset: isEditing });
     loadSubscriptionStatus();
   };
 
@@ -194,7 +246,7 @@ export default function Profile() {
 
         // Upload para Supabase Storage
         const { data, error } = await supabase.storage
-          .from('profiles')
+          .from('profile-images')
           .upload(filename, byteArray, {
             contentType: 'image/jpeg',
             upsert: true,
@@ -208,7 +260,7 @@ export default function Profile() {
         // Obtém a URL pública
         const {
           data: { publicUrl },
-        } = supabase.storage.from('profiles').getPublicUrl(filename);
+        } = supabase.storage.from('profile-images').getPublicUrl(filename);
 
         // Atualiza o perfil no banco
         const { error: updateError } = await supabase
@@ -227,7 +279,7 @@ export default function Profile() {
         console.error('Erro ao fazer upload da imagem:', error);
         Alert.alert(
           'Erro',
-          error?.message || 'Não foi possível atualizar a foto. Verifique se o bucket "profiles" existe no Supabase Storage.'
+          error?.message || 'Não foi possível atualizar a foto. Verifique se o bucket "profile-images" existe no Supabase Storage.'
         );
       }
     }
@@ -261,6 +313,7 @@ export default function Profile() {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View style={styles.header}>
@@ -287,7 +340,17 @@ export default function Profile() {
                   variant="outline"
                   onPress={() => {
                     setIsEditing(false);
-                    form.reset();
+                    form.reset({
+                      name: profile.name || '',
+                      email: profile.email || '',
+                      cep: profile.cep || '',
+                      street: profile.street || '',
+                      number: profile.number || '',
+                      complement: profile.complement || '',
+                      neighborhood: profile.neighborhood || '',
+                      city: profile.city || '',
+                      state: profile.state || '',
+                    });
                   }}
                   style={styles.actionButton}
                 >
@@ -334,6 +397,8 @@ export default function Profile() {
                       <FormControl>
                         <Input
                           {...field}
+                          value={field.value ?? ''}
+                          onChangeText={field.onChange}
                           editable={isEditing}
                           placeholder="Seu nome"
                           style={!isEditing ? styles.inputDisabled : undefined}
@@ -353,6 +418,8 @@ export default function Profile() {
                       <FormControl>
                         <Input
                           {...field}
+                          value={field.value ?? ''}
+                          onChangeText={field.onChange}
                           editable={isEditing}
                           keyboardType="email-address"
                           autoCapitalize="none"
@@ -385,6 +452,8 @@ export default function Profile() {
                       <FormControl>
                         <Input
                           {...field}
+                          value={field.value ?? ''}
+                          onChangeText={field.onChange}
                           editable={isEditing}
                           placeholder="00000-000"
                           style={!isEditing ? styles.inputDisabled : undefined}
@@ -405,6 +474,8 @@ export default function Profile() {
                         <FormControl>
                           <Input
                             {...field}
+                            value={field.value ?? ''}
+                            onChangeText={field.onChange}
                             editable={isEditing}
                             placeholder="Nome da rua"
                             style={!isEditing ? styles.inputDisabled : undefined}
@@ -423,6 +494,8 @@ export default function Profile() {
                         <FormControl>
                           <Input
                             {...field}
+                            value={field.value ?? ''}
+                            onChangeText={field.onChange}
                             editable={isEditing}
                             placeholder="123"
                             style={!isEditing ? styles.inputDisabled : undefined}
@@ -443,6 +516,8 @@ export default function Profile() {
                       <FormControl>
                         <Input
                           {...field}
+                          value={field.value ?? ''}
+                          onChangeText={field.onChange}
                           editable={isEditing}
                           placeholder="Apto, bloco, etc"
                           style={!isEditing ? styles.inputDisabled : undefined}
@@ -462,6 +537,8 @@ export default function Profile() {
                       <FormControl>
                         <Input
                           {...field}
+                          value={field.value ?? ''}
+                          onChangeText={field.onChange}
                           editable={isEditing}
                           placeholder="Nome do bairro"
                           style={!isEditing ? styles.inputDisabled : undefined}
@@ -482,6 +559,8 @@ export default function Profile() {
                         <FormControl>
                           <Input
                             {...field}
+                            value={field.value ?? ''}
+                            onChangeText={field.onChange}
                             editable={isEditing}
                             placeholder="Cidade"
                             style={!isEditing ? styles.inputDisabled : undefined}
@@ -500,6 +579,8 @@ export default function Profile() {
                         <FormControl>
                           <Input
                             {...field}
+                            value={field.value ?? ''}
+                            onChangeText={field.onChange}
                             editable={isEditing}
                             placeholder="UF"
                             style={!isEditing ? styles.inputDisabled : undefined}
@@ -515,28 +596,51 @@ export default function Profile() {
           </CardContent>
         </Card>
 
-        {subscriptionStatus?.hasActiveSubscription && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Assinatura</CardTitle>
-            </CardHeader>
-            <CardContent>
+        <Card>
+          <CardHeader>
+            <CardTitle>Assinatura</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {subscriptionStatus?.hasActiveSubscription ? (
               <View style={styles.subscriptionInfo}>
                 <Text style={styles.subscriptionText}>
                   Plano: {subscriptionStatus.plan?.name}
                 </Text>
+                {(subscriptionStatus.subscription as any)?.status === 'trialing' && (
+                  <Text style={styles.trialBadge}>Período de teste gratuito</Text>
+                )}
+                {(subscriptionStatus.subscription as any)?.current_period_end && (
+                  <Text style={styles.periodText}>
+                    {(subscriptionStatus.subscription as any).status === 'trialing'
+                      ? `Teste até ${new Date((subscriptionStatus.subscription as any).current_period_end).toLocaleDateString('pt-BR')}`
+                      : `Renova em ${new Date((subscriptionStatus.subscription as any).current_period_end).toLocaleDateString('pt-BR')}`}
+                  </Text>
+                )}
                 <Button
                   variant="outline"
-                  onPress={() => router.push('/subscription')}
+                  onPress={() => router.push('/manage-subscription')}
                   style={styles.subscriptionButton}
                 >
                   <CreditCard size={16} color="#000" />
                   <Text style={styles.subscriptionButtonText}>Gerenciar Assinatura</Text>
                 </Button>
               </View>
-            </CardContent>
-          </Card>
-        )}
+            ) : (
+              <View style={styles.subscriptionInfo}>
+                <Text style={styles.noSubscriptionText}>
+                  Você ainda não possui uma assinatura ativa.
+                </Text>
+                <Button
+                  onPress={() => router.push('/(tabs)/subscription')}
+                  style={styles.subscriptionButton}
+                >
+                  <CreditCard size={16} color="#fff" />
+                  <Text style={styles.subscriptionButtonTextActive}>Ver Planos</Text>
+                </Button>
+              </View>
+            )}
+          </CardContent>
+        </Card>
 
         {profile.workerprofiles && profile.workerprofiles.length > 0 ? (
           <Card>
@@ -573,6 +677,53 @@ export default function Profile() {
             </CardContent>
           </Card>
         )}
+
+        {/* Ajuda e Informações */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Ajuda e Informações</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <View style={styles.linksContainer}>
+              <TouchableOpacity
+                style={styles.linkItem}
+                onPress={() => router.push('/help')}
+              >
+                <HelpCircle size={20} color="#2563eb" />
+                <Text style={styles.linkText}>Ajuda e Suporte</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.linkItem}
+                onPress={() => router.push('/privacy')}
+              >
+                <Shield size={20} color="#16a34a" />
+                <Text style={styles.linkText}>Política de Privacidade</Text>
+                <ChevronRight size={18} color="#666" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.linkItem}
+                onPress={() => router.push('/terms')}
+              >
+                <FileText size={20} color="#9333ea" />
+                <Text style={styles.linkText}>Termos de Uso</Text>
+                <ChevronRight size={18} color="#666" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.linkItem, styles.deleteAccountItem]}
+                onPress={handleDeleteAccount}
+                disabled={deletingAccount}
+              >
+                <Trash2 size={20} color="#dc2626" />
+                <Text style={styles.deleteAccountText}>
+                  {deletingAccount ? 'Excluindo...' : 'Excluir conta'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </CardContent>
+        </Card>
       </ScrollView>
     </View>
   );
@@ -672,7 +823,27 @@ const styles = StyleSheet.create({
   subscriptionText: {
     fontSize: rf(14),
     color: '#000',
-    marginBottom: rp(8),
+    marginBottom: rp(4),
+  },
+  trialBadge: {
+    fontSize: rf(12),
+    color: '#10b981',
+    fontWeight: '600',
+    marginBottom: rp(4),
+  },
+  periodText: {
+    fontSize: rf(12),
+    color: '#666',
+    marginBottom: rp(4),
+  },
+  noSubscriptionText: {
+    fontSize: rf(14),
+    color: '#666',
+    marginBottom: rp(12),
+  },
+  subscriptionButtonTextActive: {
+    fontSize: rf(14),
+    color: '#fff',
   },
   subscriptionButton: {
     flexDirection: 'row',
@@ -701,5 +872,31 @@ const styles = StyleSheet.create({
     color: '#666',
     marginBottom: rp(12),
     lineHeight: rf(20),
+  },
+  linksContainer: {
+    gap: rp(4),
+  },
+  linkItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: rp(12),
+    paddingVertical: rp(12),
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  linkText: {
+    flex: 1,
+    fontSize: rf(14),
+    color: '#000',
+  },
+  deleteAccountItem: {
+    borderBottomWidth: 0,
+    marginTop: rp(8),
+  },
+  deleteAccountText: {
+    flex: 1,
+    fontSize: rf(14),
+    color: '#dc2626',
+    fontWeight: '500',
   },
 });

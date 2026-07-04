@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,11 +9,13 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Filter, X, Star, Clock, Search as SearchIcon, MapPin } from 'lucide-react-native';
+import { Filter, X, Star, Clock, MapPin } from 'lucide-react-native';
 import { TOptionsSelect } from '@/core/schemas/search.dto';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -24,6 +26,7 @@ import * as Location from 'expo-location';
 
 const filterSchema = z.object({
   search: z.string().optional(),
+  name: z.string().max(100, 'Nome deve ter no máximo 100 caracteres').optional(),
   city: z.string().max(100, 'Cidade deve ter no máximo 100 caracteres').optional(),
   rating: z.string().optional(),
   availability: z.string().optional(),
@@ -43,8 +46,11 @@ type FilterModalProps = {
   trigger?: React.ReactNode;
   optionsSelect: TOptionsSelect;
   onApply: (filters: FilterFormData & { userLat?: number | null; userLng?: number | null }) => void;
+  /** Chamado quando qualquer filtro muda, para atualizar resultados sem fechar o modal */
+  onApplyLive?: (filters: FilterFormData & { userLat?: number | null; userLng?: number | null }) => void;
   initialFilters?: {
     search?: string | null;
+    name?: string | null;
     city?: string | null;
     rating?: string | null;
     availability?: string | null;
@@ -55,17 +61,19 @@ type FilterModalProps = {
   };
 };
 
-export function FilterModalFTS({ children, trigger, optionsSelect, onApply, initialFilters }: FilterModalProps) {
+export function FilterModalFTS({ children, trigger, optionsSelect, onApply, onApplyLive, initialFilters }: FilterModalProps) {
   const [open, setOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [locLoading, setLocLoading] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const radiusDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const form = useForm<FilterFormData>({
     resolver: zodResolver(filterSchema),
     defaultValues: {
       search: initialFilters?.search || '',
+      name: initialFilters?.name || '',
       city: initialFilters?.city || '',
       rating: initialFilters?.rating || '',
       availability: initialFilters?.availability || '',
@@ -79,6 +87,7 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
     if (initialFilters) {
       form.reset({
         search: initialFilters.search || '',
+        name: initialFilters.name || '',
         city: initialFilters.city || '',
         rating: initialFilters.rating || '',
         availability: initialFilters.availability || '',
@@ -94,10 +103,50 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
     }
   }, [initialFilters, form]);
 
+  useEffect(() => {
+    return () => {
+      if (radiusDebounceRef.current) clearTimeout(radiusDebounceRef.current);
+    };
+  }, []);
+
   const filters = form.watch();
 
-  const updateFilter = (key: keyof FilterFormData, value: string) => {
-    form.setValue(key, value, { shouldValidate: true });
+  const buildPayloadAndApplyLive = useCallback(() => {
+    if (!onApplyLive) return;
+    const data = form.getValues();
+    const radiusNum = (data.radiusKm && data.radiusKm.trim() !== '') ? Number(data.radiusKm) : 10;
+    if (Number.isNaN(radiusNum) || radiusNum < 1 || radiusNum > 200) return;
+    const payload = {
+      search: (data.search || '').trim(),
+      name: (data.name || '').trim(),
+      city: (data.city || '').trim(),
+      rating: data.rating || '',
+      availability: data.availability || '',
+      nearMe: !!data.nearMe,
+      radiusKm: String(radiusNum),
+      userLat: data.nearMe && coords ? coords.lat : null,
+      userLng: data.nearMe && coords ? coords.lng : null,
+    };
+    onApplyLive(payload);
+  }, [onApplyLive, form, coords]);
+
+  const updateFilter = (key: keyof FilterFormData, value: string | boolean) => {
+    form.setValue(key, value as any, { shouldValidate: true });
+    if (key === 'city' || key === 'rating' || key === 'availability' || key === 'nearMe') {
+      if (key === 'nearMe' && value === false) {
+        setCoords(null);
+        setTimeout(() => buildPayloadAndApplyLive(), 0);
+      } else if (key !== 'nearMe') {
+        setTimeout(() => buildPayloadAndApplyLive(), 0);
+      }
+    }
+    if (key === 'radiusKm') {
+      if (radiusDebounceRef.current) clearTimeout(radiusDebounceRef.current);
+      radiusDebounceRef.current = setTimeout(() => {
+        radiusDebounceRef.current = null;
+        buildPayloadAndApplyLive();
+      }, 500);
+    }
   };
 
   const setNearMe = (enabled: boolean) => {
@@ -161,18 +210,52 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
         return null;
       }
 
+      // 3) Tenta obter a localização
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
+      
+      if (!position || !position.coords) {
+        throw new Error('Posição inválida retornada');
+      }
+
       const next = {
         lat: position.coords.latitude,
         lng: position.coords.longitude,
       };
+      
+      // Valida se as coordenadas são válidas
+      if (isNaN(next.lat) || isNaN(next.lng)) {
+        throw new Error('Coordenadas inválidas');
+      }
+
       setCoords(next);
       return next;
-    } catch (e) {
+    } catch (e: any) {
       console.error('Erro ao capturar localização:', e);
-      setLocError('Não foi possível obter sua localização. Tente novamente.');
+      
+      // Mensagens de erro mais específicas
+      let errorMessage = 'Não foi possível obter sua localização.';
+      
+      if (e?.code === 'E_LOCATION_TIMEOUT' || e?.message?.includes('timeout')) {
+        errorMessage = 'Timeout ao obter localização. Verifique se o GPS está ativo e tente novamente.';
+      } else if (e?.code === 'E_LOCATION_UNAVAILABLE') {
+        errorMessage = 'Localização indisponível. Verifique se o GPS está ativo no dispositivo.';
+      } else if (e?.message) {
+        errorMessage = `Erro: ${e.message}`;
+      }
+      
+      setLocError(errorMessage);
+      
+      // Mostra alerta apenas se não for erro de permissão (já foi mostrado antes)
+      if (e?.code !== 'E_LOCATION_PERMISSION_DENIED') {
+        Alert.alert(
+          'Erro de localização',
+          errorMessage + '\n\nDica: Em emuladores, o GPS pode não funcionar. Teste em um dispositivo físico ou use um Development Build.',
+          [{ text: 'OK' }]
+        );
+      }
+      
       return null;
     } finally {
       setLocLoading(false);
@@ -194,14 +277,23 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
           }
         }
 
-        // Prepara os filtros (igual ao site: só adiciona se tiver valor)
+        let sanitizedName = (data.name || '').trim();
+        if (sanitizedName) {
+          const sanitizeNameResult = sanitizeStr(sanitizedName, false, 100);
+          if (sanitizeNameResult.ok) {
+            sanitizedName = sanitizeNameResult.value || '';
+          }
+        }
+
         const filtersToApply = {
           search: sanitizedSearch || '',
+          name: sanitizedName || '',
           city: (data.city || '').trim(),
           rating: data.rating || '',
           availability: data.availability || '',
           nearMe: !!data.nearMe,
-          radiusKm: data.radiusKm || '10',
+          // Se radiusKm estiver vazio ou inválido, usa 10 como padrão
+          radiusKm: (data.radiusKm && data.radiusKm.trim() !== '') ? data.radiusKm : '10',
         };
 
         if (filtersToApply.nearMe) {
@@ -247,6 +339,7 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
     form.reset({
       city: '',
       search: '',
+      name: '',
       rating: '',
       availability: '',
       nearMe: false,
@@ -257,6 +350,7 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
     // Aplica os filtros vazios imediatamente (igual ao site)
     onApply({
       search: '',
+      name: '',
       city: '',
       rating: '',
       availability: '',
@@ -268,10 +362,13 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
     setOpen(false);
   };
 
-  const activeFiltersCount = Object.entries(filters).filter(([k, value]) => {
-    if (k === 'nearMe') return !!value;
-    return value !== '';
-  }).length;
+  const activeFiltersCount = [
+    (filters.search || '').trim() !== '' || (filters.name || '').trim() !== '',
+    (filters.city || '').trim() !== '',
+    (filters.rating || '').trim() !== '',
+    (filters.availability || '').trim() !== '',
+    !!filters.nearMe,
+  ].filter(Boolean).length;
 
   // Usa trigger se fornecido, senão usa children
   const triggerElement = trigger || children;
@@ -282,7 +379,6 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
       // Se o child já tem onPress, combina com o nosso
       const existingOnPress = (child.props as any)?.onPress;
       const handleOpenModal = () => {
-        console.log('FilterModalFTS: Abrindo modal');
         if (existingOnPress) {
           existingOnPress();
         }
@@ -313,6 +409,11 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
         onRequestClose={() => setOpen(false)}
       >
         <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.modalKeyboardAvoid}
+            {...(Platform.OS === 'ios' && { keyboardVerticalOffset: 60 })}
+          >
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <View style={styles.modalTitleRow}>
@@ -325,33 +426,10 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
             </View>
 
             <Text style={styles.modalDescription}>
-              Encontre trabalhadores por localização e tipo de serviço
+              Filtre por localização, disponibilidade e avaliação
             </Text>
 
-            <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
-              <View style={styles.formField}>
-                <Label>
-                  <SearchIcon size={16} color="#2563eb" />
-                  <Text style={styles.labelText}> Buscar</Text>
-                </Label>
-                <View style={styles.inputContainer}>
-                  <Input
-                    placeholder="buscar por palavra chave, tipo de serviço ..."
-                    value={filters.search || ''}
-                    onChangeText={(text) => updateFilter('search', text)}
-                    maxLength={22}
-                  />
-                  {filters.search && (
-                    <TouchableOpacity
-                      style={styles.clearButton}
-                      onPress={() => updateFilter('search', '')}
-                    >
-                      <X size={16} color="#666" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-
+            <ScrollView style={styles.form} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.formField}>
                 <StateCitySelector
                   label="Cidade"
@@ -376,7 +454,27 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
                       const next = !filters.nearMe;
                       setNearMe(next);
                       if (next) {
-                        await captureLocation();
+                        const captured = await captureLocation();
+                        if (captured && onApplyLive) {
+                          setCoords(captured);
+                          const data = form.getValues();
+                          const radiusNum = (data.radiusKm && data.radiusKm.trim() !== '') ? Number(data.radiusKm) : 10;
+                          if (!Number.isNaN(radiusNum) && radiusNum >= 1 && radiusNum <= 200) {
+                            onApplyLive({
+                              search: (data.search || '').trim(),
+                              name: (data.name || '').trim(),
+                              city: (data.city || '').trim(),
+                              rating: data.rating || '',
+                              availability: data.availability || '',
+                              nearMe: true,
+                              radiusKm: String(radiusNum),
+                              userLat: captured.lat,
+                              userLng: captured.lng,
+                            });
+                          }
+                        }
+                      } else {
+                        setTimeout(() => buildPayloadAndApplyLive(), 0);
                       }
                     }}
                     disabled={locLoading}
@@ -394,8 +492,13 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
                     <Input
                       placeholder="Raio (km)"
                       keyboardType="numeric"
-                      value={filters.radiusKm || '10'}
-                      onChangeText={(t) => updateFilter('radiusKm', t.replace(/[^\d.]/g, ''))}
+                      value={filters.radiusKm !== undefined && filters.radiusKm !== null ? filters.radiusKm : ''}
+                      onChangeText={(t) => {
+                        // Remove caracteres não numéricos, exceto ponto decimal
+                        const cleaned = t.replace(/[^\d.]/g, '');
+                        // Permite string vazia para edição livre
+                        updateFilter('radiusKm', cleaned);
+                      }}
                       maxLength={3}
                     />
                   </View>
@@ -552,6 +655,7 @@ export function FilterModalFTS({ children, trigger, optionsSelect, onApply, init
               </Button>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </>
@@ -583,6 +687,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'flex-end',
+  },
+  modalKeyboardAvoid: {
+    width: '100%',
   },
   modalContent: {
     backgroundColor: '#fff',

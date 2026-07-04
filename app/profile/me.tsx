@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Image,
   RefreshControl,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -22,14 +21,17 @@ import {
 } from 'lucide-react-native';
 import { formatServiceCategory } from '@/lib/utils';
 import { ReviewSection } from '@/components/Review/review-section';
+import { WorkerAvatar } from '@/components/Profile/worker-avatar';
 import { supabase } from '@/utils/supabase';
 import { fixOneToOne } from '@/core/schemas/utils';
 import { wp, hp, rf, rp } from '@/utils/responsive';
+import { WorkerGalleryUpload, WorkerImage } from '@/components/Gallery/worker-gallery-upload';
 
 export default function CurrentWorkerProfile() {
   const router = useRouter();
   const [profile, setProfile] = useState<any>(null);
   const [reviews, setReviews] = useState<any[]>([]);
+  const [galleryImages, setGalleryImages] = useState<WorkerImage[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -63,7 +65,7 @@ export default function CurrentWorkerProfile() {
           hourly_rate,
           average_rating,
           total_reviews,
-          users(name, email, city, profile_image_url)`
+          users(name, email, city, state, profile_image_url)`
         )
         .eq('auth_id', user.id)
         .single();
@@ -99,11 +101,23 @@ export default function CurrentWorkerProfile() {
       setReviews(formattedReviews);
       }
 
+      // Carregar galeria de imagens
+      const { data: imagesData, error: imagesError } = await supabase
+        .from('worker_images')
+        .select('id, image_url, caption, image_order')
+        .eq('worker_id', user.id)
+        .order('image_order', { ascending: true });
+
+      if (!imagesError && imagesData) {
+        setGalleryImages(imagesData);
+      }
+
       const data = {
         id: profileData.id,
         name: fixOneToOne(profileData.users)?.name || '',
         email: fixOneToOne(profileData.users)?.email || '',
         city: fixOneToOne(profileData.users)?.city || '',
+        state: fixOneToOne(profileData.users)?.state || '',
         profile_image_url: fixOneToOne(profileData.users)?.profile_image_url || '',
         phone: profileData.phone,
         service_category: profileData.service_category,
@@ -121,6 +135,24 @@ export default function CurrentWorkerProfile() {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const loadGalleryImages = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const { data: imagesData, error: imagesError } = await supabase
+        .from('worker_images')
+        .select('id, image_url, caption, image_order')
+        .eq('worker_id', user.id)
+        .order('image_order', { ascending: true });
+
+      if (!imagesError && imagesData) {
+        setGalleryImages(imagesData);
+      }
     }
   };
 
@@ -157,17 +189,18 @@ export default function CurrentWorkerProfile() {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
         <View style={styles.header}>
           <View style={styles.profileHeader}>
-            <Image
-              source={{
-                uri: profile.profile_image_url || 'https://via.placeholder.com/144',
-              }}
-              style={styles.profileImage}
+            <WorkerAvatar
+              imageUrl={profile.profile_image_url}
+              name={profile.name}
+              size={wp(144)}
+              shape="rounded"
             />
             <View style={styles.profileInfo}>
               <Text style={styles.name}>{profile.name}</Text>
@@ -179,7 +212,9 @@ export default function CurrentWorkerProfile() {
                 </View>
                 <View style={styles.locationRow}>
                   <MapPin size={16} color="#666" />
-                  <Text style={styles.locationText}>{profile.city}</Text>
+                  <Text style={styles.locationText}>
+                    {profile.city?.trim() || profile.state?.trim() || 'Cidade não informada'}
+                  </Text>
                 </View>
               </View>
               <View style={styles.ratingRow}>
@@ -271,6 +306,11 @@ export default function CurrentWorkerProfile() {
             </View>
           </CardContent>
         </Card>
+
+        <WorkerGalleryUpload
+          images={galleryImages}
+          onImagesChange={loadGalleryImages}
+        />
 
         <ReviewSection
           workerId={profile.id}

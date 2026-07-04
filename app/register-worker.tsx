@@ -19,9 +19,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Briefcase, Save } from 'lucide-react-native';
 import { registerWorkder } from '@/core/actions/worker/register-worker.action';
+import { supabase } from '@/utils/supabase';
 import { selectStaticFilters } from '@/core/actions/search/select-static-filters.action';
 import { availabilityArr } from '@/core/actions/filters-options';
-import { supabase } from '@/utils/supabase';
 import { sanitizeStr } from '@/lib/sanitize-str';
 import { rp, rf, wp } from '@/utils/responsive';
 
@@ -146,6 +146,7 @@ export default function RegisterWorker() {
       });
 
       if (result.ok) {
+        supabase.functions.invoke('notify-new-worker-in-area', {}).catch(() => {});
         Alert.alert(
           'Sucesso',
           'Perfil de trabalhador cadastrado com sucesso!',
@@ -179,12 +180,12 @@ export default function RegisterWorker() {
     );
   }
 
-  const categories = staticFilters?.categoryArr || [];
+  const categories = (staticFilters?.categories || []).filter((c: string) => c !== 'Todos');
 
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Briefcase size={32} color="#ee4c58" />
           <Text style={styles.title}>Cadastro de Trabalhador</Text>
@@ -208,7 +209,7 @@ export default function RegisterWorker() {
                       <FormLabel>Telefone</FormLabel>
                       <FormControl>
                         <Input
-                          {...field}
+                          value={field.value}
                           placeholder="(00) 00000-0000"
                           keyboardType="phone-pad"
                           onChangeText={(text) => {
@@ -222,6 +223,7 @@ export default function RegisterWorker() {
                             }
                             field.onChange(value);
                           }}
+                          onBlur={field.onBlur}
                         />
                       </FormControl>
                       <FormMessage />
@@ -259,7 +261,9 @@ export default function RegisterWorker() {
                       <FormLabel>Descrição do Serviço</FormLabel>
                       <FormControl>
                         <Input
-                          {...field}
+                          value={field.value}
+                          onChangeText={field.onChange}
+                          onBlur={field.onBlur}
                           placeholder="Descreva seus serviços, experiência e especialidades (mínimo 50 caracteres)"
                           multiline
                           numberOfLines={6}
@@ -306,7 +310,9 @@ export default function RegisterWorker() {
                         <FormLabel>Anos de Experiência</FormLabel>
                         <FormControl>
                           <Input
-                            {...field}
+                            value={field.value}
+                            onChangeText={field.onChange}
+                            onBlur={field.onBlur}
                             placeholder="0"
                             keyboardType="numeric"
                           />
@@ -324,7 +330,7 @@ export default function RegisterWorker() {
                         <FormLabel>Taxa Horária (R$)</FormLabel>
                         <FormControl>
                           <Input
-                            {...field}
+                            value={field.value}
                             placeholder="0,00"
                             keyboardType="decimal-pad"
                             onChangeText={(text) => {
@@ -337,6 +343,7 @@ export default function RegisterWorker() {
                               }
                               field.onChange(value);
                             }}
+                            onBlur={field.onBlur}
                           />
                         </FormControl>
                         <FormMessage />

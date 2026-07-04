@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "776339414135",
+    "project_id": "com-trampofeito-app",
+    "storage_bucket": "com-trampofeito-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:776339414135:android:e0d4eaf0cc00b5ed77ba72",
+        "android_client_info": {
+          "package_name": "com.trampofeito.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBH_JrK4g6xkOR4OkRuKWPefNsZAImnQDM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

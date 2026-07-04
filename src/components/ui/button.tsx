@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   ViewStyle,
   TextStyle,
+  Platform,
 } from 'react-native';
 
 type ButtonVariant = 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
@@ -57,7 +58,9 @@ export function Button({
           size="small"
         />
       ) : (
-        <Text style={textStyle}>{children}</Text>
+        <Text style={textStyle} {...(Platform.OS === 'android' && { includeFontPadding: false })}>
+          {children}
+        </Text>
       )}
     </TouchableOpacity>
   );

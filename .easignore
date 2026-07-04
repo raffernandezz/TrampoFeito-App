@@ -1,0 +1,13 @@
+# Pastas pesadas que não devem ir no tarball do EAS (evita ENOSPC e upload lento)
+node_modules/
+.expo/
+android/.gradle/
+android/app/build/
+android/build/
+android/app/.cxx/
+android/.cxx/
+ios/Pods/
+ios/build/
+*.log
+.env
+.env.local

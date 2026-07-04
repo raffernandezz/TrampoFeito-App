@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -8,17 +8,40 @@ import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { signInWithEmail, signInWithGoogle } from '@/services/auth';
+import { signInWithEmail, signInWithApple, signInWithGoogle } from '@/services/auth';
+import { AppleSignInButton } from './AppleSignInButton';
+import { Button as UIButton } from '@/components/ui/button';
 
 const loginSchema = z.object({
   email: z.string().email({ message: 'Por favor, insira um endereço de e-mail válido' }),
   password: z.string().min(6, { message: 'Por favor, insira uma senha válida' }),
 });
 
-export function LoginForm() {
+type LoginFormProps = { initialError?: string };
+
+export function LoginForm({ initialError }: LoginFormProps = {}) {
   const router = useRouter();
-  const [supabaseErrorCode, setSupabaseErrorCode] = useState('');
+  const [supabaseErrorCode, setSupabaseErrorCode] = useState(initialError ?? '');
   const [isLoading, setIsLoading] = useState(false);
+  const [appleAvailable, setAppleAvailable] = useState(false);
+
+  useEffect(() => {
+    if (initialError) setSupabaseErrorCode(initialError);
+  }, [initialError]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const check = async () => {
+      try {
+        const { isAvailableAsync } = await import('expo-apple-authentication');
+        const ok = await isAvailableAsync();
+        setAppleAvailable(ok);
+      } catch {
+        setAppleAvailable(false);
+      }
+    };
+    check();
+  }, []);
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
@@ -46,19 +69,39 @@ export function LoginForm() {
     }
   }
 
+  const handleAppleSignIn = async () => {
+    try {
+      setIsLoading(true);
+      setSupabaseErrorCode('');
+      const { error } = await signInWithApple();
+      if (error) {
+        setSupabaseErrorCode(error);
+        return;
+      }
+      router.replace('/(tabs)');
+    } catch (err: unknown) {
+      setSupabaseErrorCode(err instanceof Error ? err.message : 'Erro ao entrar com Apple');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     try {
       setIsLoading(true);
-      setSupabaseErrorCode(''); // Limpa erros anteriores
-      const { error } = await signInWithGoogle();
-      if (error) {
-        setSupabaseErrorCode(error);
-        setIsLoading(false);
+      setSupabaseErrorCode('');
+      const result = await signInWithGoogle();
+      if (result.error) {
+        setSupabaseErrorCode(result.error);
+        return;
       }
-      // Se não houver erro, o callback vai redirecionar automaticamente
-      // Não precisa fazer setIsLoading(false) aqui porque o callback vai redirecionar
-    } catch (err: any) {
-      setSupabaseErrorCode(err?.message || 'Erro ao fazer login com Google');
+      if ((result as { pending?: boolean }).pending) {
+        return;
+      }
+      router.replace('/(tabs)');
+    } catch (err: unknown) {
+      setSupabaseErrorCode(err instanceof Error ? err.message : 'Erro ao entrar com Google');
+    } finally {
       setIsLoading(false);
     }
   };
@@ -78,6 +121,14 @@ export function LoginForm() {
         <Alert style={styles.alert}>
           <AlertDescription style={styles.alertTextError}>
             E-mail ou senha incorretos
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {supabaseErrorCode && supabaseErrorCode !== 'Email not confirmed' && supabaseErrorCode !== 'Invalid login credentials' && (
+        <Alert style={styles.alert}>
+          <AlertDescription style={styles.alertTextError}>
+            {supabaseErrorCode}
           </AlertDescription>
         </Alert>
       )}
@@ -143,20 +194,24 @@ export function LoginForm() {
         </View>
       </Form>
 
-      <View style={styles.divider}>
-        <View style={styles.dividerLine} />
-        <Text style={styles.dividerText}>Ou continue com</Text>
-        <View style={styles.dividerLine} />
-      </View>
+      {Platform.OS === 'android' && (
+        <View style={styles.socialSection}>
+          <UIButton
+            variant="outline"
+            onPress={handleGoogleSignIn}
+            disabled={isLoading}
+            style={styles.socialButton}
+          >
+            <Text style={styles.socialButtonText}>Entrar com Google</Text>
+          </UIButton>
+        </View>
+      )}
 
-      <Button
-        variant="outline"
-        onPress={handleGoogleSignIn}
-        disabled={isLoading}
-        style={styles.googleButton}
-      >
-        <Text>Google</Text>
-      </Button>
+      {appleAvailable && (
+        <View style={styles.appleSection}>
+          <AppleSignInButton onPress={handleAppleSignIn} disabled={isLoading} />
+        </View>
+      )}
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>Não tem uma conta? </Text>
@@ -212,23 +267,23 @@ const styles = StyleSheet.create({
   submitButton: {
     marginTop: 8,
   },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#e0e0e0',
-  },
-  dividerText: {
-    fontSize: 12,
-    color: '#666',
-    textTransform: 'uppercase',
-  },
-  googleButton: {
+  appleSection: {
     width: '100%',
+    minHeight: 44,
+    alignItems: 'center',
+  },
+  socialSection: {
+    width: '100%',
+    minHeight: 44,
+    alignItems: 'center',
+  },
+  socialButton: {
+    width: '100%',
+    minHeight: 44,
+  },
+  socialButtonText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
   footer: {
     flexDirection: 'row',

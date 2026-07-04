@@ -12,6 +12,8 @@ type WorkerResultsProps = {
   currentPage: number;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  isNearMeSearch?: boolean;
+  radiusKm?: number;
 };
 
 export function WorkerResults({
@@ -21,21 +23,22 @@ export function WorkerResults({
   currentPage,
   loadingMore = false,
   onLoadMore,
+  isNearMeSearch = false,
+  radiusKm,
 }: WorkerResultsProps) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>
-          {totalCount} Profissional{totalCount !== 1 ? 'is' : ''} Encontrado
-          {totalCount !== 1 ? 's' : ''}
+          {totalCount} {totalCount === 1 ? 'Profissional Encontrado' : 'Profissionais Encontrados'}
         </Text>
       </View>
 
       {workers.length > 0 ? (
         <>
           <View style={styles.results}>
-            {workers.map((worker, index) => (
-              <WorkerCard key={`${worker.id}-${index}`} worker={worker} />
+            {workers.map((worker) => (
+              <WorkerCard key={worker.id} worker={worker} variant="search" />
             ))}
           </View>
 
@@ -45,8 +48,9 @@ export function WorkerResults({
                 variant="outline"
                 onPress={onLoadMore}
                 disabled={loadingMore}
+                style={styles.showMoreButton}
               >
-                {loadingMore ? 'Carregando...' : 'Carregar Mais'}
+                {loadingMore ? 'Carregando...' : 'Mostrar mais'}
               </Button>
             </View>
           )}
@@ -54,9 +58,15 @@ export function WorkerResults({
       ) : (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>🔍</Text>
-          <Text style={styles.emptyTitle}>Nenhum trabalhador encontrado</Text>
+          <Text style={styles.emptyTitle}>
+            {isNearMeSearch 
+              ? `Nenhum trabalhador encontrado em um raio de ${radiusKm || 10}km`
+              : 'Nenhum trabalhador encontrado'}
+          </Text>
           <Text style={styles.emptyText}>
-            Tente ajustar seus filtros ou pesquise em uma área diferente
+            {isNearMeSearch
+              ? `Não há profissionais cadastrados próximos a você neste raio. Tente aumentar o raio de busca ou ajustar os filtros.`
+              : 'Tente ajustar seus filtros ou pesquise em uma área diferente'}
           </Text>
         </View>
       )}
@@ -81,8 +91,11 @@ const styles = StyleSheet.create({
     paddingBottom: rp(16),
   },
   loadMoreContainer: {
-    paddingVertical: rp(16),
+    paddingVertical: rp(20),
     alignItems: 'center',
+  },
+  showMoreButton: {
+    minWidth: 160,
   },
   emptyState: {
     flex: 1,

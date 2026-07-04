@@ -17,7 +17,7 @@ export async function selectWorkerProfile(workerId: string, userAuthId?: string)
         average_rating,
         total_reviews,
         completed_jobs,
-        users(name, email, city, profile_image_url)`
+        users(name, email, city, state, profile_image_url)`
       )
       .eq('id', workerId)
       .single();
@@ -37,6 +37,7 @@ export async function selectWorkerProfile(workerId: string, userAuthId?: string)
       name: fixOneToOne(profile.users)?.name || '',
       email: fixOneToOne(profile.users)?.email || '',
       city: fixOneToOne(profile.users)?.city || '',
+      state: fixOneToOne(profile.users)?.state || '',
       profile_image_url: fixOneToOne(profile.users)?.profile_image_url || '',
       phone: profile.phone,
       service_category: profile.service_category,

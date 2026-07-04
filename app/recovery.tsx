@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
+import Constants from 'expo-constants';
 import { SiteHeader } from '@/components/Header/site-header';
 import { Button } from '@/components/ui/button';
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from '@/components/ui/form';
@@ -32,8 +33,11 @@ export default function Recovery() {
     try {
       setLoading(true);
 
+      const scheme = Constants.expoConfig?.scheme || 'trampofeito';
+      const redirectTo = `${scheme}://reset-password`;
+
       const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
-        redirectTo: 'trampofeito://reset-password',
+        redirectTo,
       });
 
       if (error) {
@@ -54,7 +58,7 @@ export default function Recovery() {
     return (
       <View style={styles.container}>
         <SiteHeader />
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.successContainer}>
             <Mail size={64} color="#10b981" />
             <Text style={styles.successTitle}>E-mail Enviado!</Text>
@@ -79,7 +83,7 @@ export default function Recovery() {
   return (
     <View style={styles.container}>
       <SiteHeader />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Mail size={48} color="#ee4c58" />
           <Text style={styles.title}>Recuperar Senha</Text>
@@ -98,7 +102,9 @@ export default function Recovery() {
                   <FormLabel>E-mail</FormLabel>
                   <FormControl>
                     <Input
-                      {...field}
+                      value={field.value}
+                      onChangeText={field.onChange}
+                      onBlur={field.onBlur}
                       placeholder="nome@exemplo.com"
                       keyboardType="email-address"
                       autoCapitalize="none"
