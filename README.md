@@ -1,70 +1,45 @@
-# TrampoFeito Mobile
+🚀 TrampoFeito Mobile
 
-Aplicativo mobile (Expo + React Native) para conexão entre clientes e profissionais.
+Aplicativo mobile desenvolvido com React Native (Expo) que conecta clientes a profissionais de diferentes áreas, facilitando a contratação de serviços de forma rápida e prática.
 
-## Requisitos
+O objetivo do projeto é simplificar a busca por profissionais e melhorar a experiência entre quem oferece e quem contrata serviços.
 
-- Node.js 20+
-- npm 10+
-- Expo CLI / EAS CLI
-- Android Studio (Android) e Xcode (iOS)
-
-## Instalação
-
-```bash
+🧠 Tecnologias utilizadas
+React Native (Expo)
+Node.js
+Supabase (auth, banco de dados e backend as a service)
+EAS Build / EAS Submit
+Integrações com APIs externas
+📱 Funcionalidades principais
+Autenticação de usuários
+Conexão entre clientes e profissionais
+Fluxo de serviços e solicitações
+Integração com serviços externos
+Publicação e build via EAS
+⚙️ Requisitos
+Node.js 20+
+npm 10+
+Expo CLI / EAS CLI
+Android Studio (Android)
+Xcode (iOS)
+▶️ Instalação e execução
 npm install
-```
-
-## Execução local
-
-```bash
 npm run start
-```
-
-Atalhos úteis:
-
-- `npm run android`
-- `npm run ios`
-- `npm run web`
-
-## Build com EAS
-
-### Android (AAB produção)
-
-```bash
+Atalhos
+npm run android
+npm run ios
+npm run web
+🚀 Build e publicação
 eas build --platform android --profile production
-```
-
-### iOS (produção)
-
-```bash
 eas build --platform ios --profile production
-```
-
-## Publicação
-
-### Android
-
-```bash
-eas submit --platform android --profile production
-```
-
-### iOS / TestFlight
-
-```bash
-eas submit --platform ios --latest
-```
-
-## Estrutura principal
-
-- `app/` rotas e telas (Expo Router)
-- `src/components/` componentes de UI e domínio
-- `src/core/actions/` ações de acesso a dados e fluxos
-- `src/services/` integrações (auth, notificações, compras)
-- `supabase/functions/` edge functions
-
-## Observações de entrega
-
-- Arquivos locais de IDE e cache estão ignorados em `.gitignore`.
-- O empacotamento EAS usa `.easignore` para evitar artefatos temporários.
-- Arquivos de configuração de serviços (`google-services.json`, `GoogleService-Info.plist`) devem permanecer atualizados para o ambiente de produção.
+📁 Estrutura do projeto
+app/ → rotas e telas (Expo Router)
+src/components/ → componentes reutilizáveis
+src/core/actions/ → regras de negócio e fluxos
+src/services/ → integrações (auth, pagamentos, notificações)
+supabase/functions/ → edge functions
+📌 Observações técnicas
+Projeto estruturado com separação de domínio e serviços
+Uso de Supabase como backend escalável
+Configuração de build com EAS para produção
+Preparado para publicação em Android e iOS
