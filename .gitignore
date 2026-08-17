@@ -4,15 +4,21 @@ node_modules/
 dist/
 npm-debug.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
 *.orig.*
 web-build/
 *.log
 .env
-.env.local
+.env.*
+!.env.example
+google-services-account.json
+**/google-services-account.json
+local.properties
 
 # Metro bundler cache
 .metro/

@@ -10,4 +10,8 @@ ios/Pods/
 ios/build/
 *.log
 .env
-.env.local
+.env.*
+*.jks
+*.keystore
+google-services-account.json
+local.properties
